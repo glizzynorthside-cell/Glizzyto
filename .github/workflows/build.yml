@@ -1,0 +1,104 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Crear proyecto
+        run: |
+          mkdir -p app/src/main/java/com/ejemplo/vacio app/src/main/res/values
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "Glizzyto"
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2g
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.ejemplo.vacio'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.ejemplo.vacio'
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+              signingConfigs {
+                  release {
+                      storeFile file('../vacio.jks')
+                      storePassword 'vacio123'
+                      keyAlias 'vacio'
+                      keyPassword 'vacio123'
+                  }
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.release
+                  }
+              }
+              lint { checkReleaseBuilds false }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="Glizzyto"
+                  android:allowBackup="false"
+                  android:theme="@style/Negro">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTask"
+                      android:stateNotNeeded="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.HOME" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/ejemplo/vacio/MainActivity.java <<'EOF'
+          package com.ejemplo.vacio;
+          import android.app.Activity;
+          public class MainActivity extends Activity { }
+          EOF
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="Negro" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <item name="android:windowBackground">@android:color/black</item>
+                  <item name="android:windowAnimationStyle">@null</item>
+                  <item name="android:navigationBarColor">@android:color/black</item>
+                  <item name="android:statusBarColor">@android:color/black</item>
+              </style>
+          </resources>
+          EOF
+      - name: Crear clave de firma
+        run: keytool -genkeypair -keystore vacio.jks -storepass vacio123 -keypass vacio123 -alias vacio -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Glizzyto"
+      - name: Compilar
+        run: gradle assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Glizzyto-APK
+          path: app/build/outputs/apk/release/app-release.apk
